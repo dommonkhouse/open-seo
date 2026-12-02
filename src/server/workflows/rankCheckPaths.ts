@@ -19,6 +19,12 @@ const SINGLE_ATTEMPT_STEP_CONFIG = {
   timeout: "2 minutes" as const,
 };
 
+// Allow the live request's 275s deadline plus time to write snapshots.
+const LIVE_STEP_CONFIG = {
+  ...SINGLE_ATTEMPT_STEP_CONFIG,
+  timeout: "5 minutes" as const,
+};
+
 type KeywordEntry = { id: string; keyword: string };
 type RankCheckResultWithDevice = RankCheckResult & {
   device: "desktop" | "mobile";
@@ -137,7 +143,7 @@ export async function runLiveCheck(
     await pgStep(
       step,
       `live-batch-${batchIndex}`,
-      SINGLE_ATTEMPT_STEP_CONFIG,
+      LIVE_STEP_CONFIG,
       async () => {
         const written = await checkBatchLive(ctx, batchTasks);
         // Progress for the UI; finalize recounts from the DB anyway.
@@ -385,7 +391,7 @@ export async function runQueuedCheck(
     stats.fallbackChecked += await pgStep(
       step,
       `fallback-batch-${batchIndex}`,
-      SINGLE_ATTEMPT_STEP_CONFIG,
+      LIVE_STEP_CONFIG,
       () => checkBatchLive(ctx, batch),
     );
   }

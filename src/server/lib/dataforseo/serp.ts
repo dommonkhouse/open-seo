@@ -4,7 +4,7 @@ import {
   SerpGoogleMapsLiveAdvancedRequestInfo,
   SerpGoogleOrganicLiveAdvancedRequestInfo,
 } from "dataforseo-client";
-import { serpApi } from "@/server/lib/dataforseo/core";
+import { liveRankSerpApi, serpApi } from "@/server/lib/dataforseo/core";
 import { isGoogleRedirect } from "@/shared/google-serp-url";
 import { MAX_TASKS_PER_POST } from "@/server/lib/dataforseo/shared";
 import {
@@ -174,7 +174,7 @@ export async function fetchRankCheckSerp(input: {
   const locationParams = input.locationName
     ? { location_name: input.locationName }
     : { location_code: input.locationCode };
-  const response = await serpApi().googleOrganicLiveAdvanced([
+  const response = await liveRankSerpApi().googleOrganicLiveAdvanced([
     googleRankRequest({
       keyword: input.keyword,
       ...locationParams,

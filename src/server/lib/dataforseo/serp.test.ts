@@ -48,6 +48,7 @@ it("requests resolved redirects and reports the target's organic position", asyn
     }),
   );
   vi.stubGlobal("fetch", fetchMock);
+  const timeout = vi.spyOn(AbortSignal, "timeout");
 
   const result = await fetchRankCheckSerp({
     keyword: "alpha",
@@ -60,6 +61,7 @@ it("requests resolved redirects and reports the target's organic position", asyn
     depth: 20,
   });
 
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(275_000);
   expect(parseDataforseoRequestBody(fetchMock.mock.calls[0]?.[1])).toEqual([
     {
       keyword: "alpha",
