@@ -4,6 +4,10 @@ import {
   MIN_BETTER_AUTH_SECRET_LENGTH,
   validateTeamDomain,
 } from "@/shared/selfhost-checks";
+import {
+  AI_PROVIDER_KEY_ENV_VARS,
+  configuredAiProviderKeys,
+} from "@/shared/ai-provider-keys";
 
 // Startup preflight for self-host containers: validate the environment BEFORE
 // the multi-minute build/boot so misconfiguration fails in seconds with the
@@ -195,20 +199,20 @@ function checkOptionalFeatures(env: EnvRecord, items: PreflightItem[]): void {
     });
   }
 
+  const aiKeys = configuredAiProviderKeys((name) => get(env, name));
   items.push(
-    get(env, "OPENROUTER_API_KEY")
+    aiKeys.length > 0
       ? {
           key: "ai",
           name: "AI features",
           level: "ok",
-          message: "OPENROUTER_API_KEY set",
+          message: `${aiKeys.join(", ")} set`,
         }
       : {
           key: "ai",
           name: "AI features",
           level: "info",
-          message:
-            "OPENROUTER_API_KEY not set (optional) — SAM, the in-app SEO agent, is disabled.",
+          message: `No AI provider key set (optional; any of ${AI_PROVIDER_KEY_ENV_VARS.join(", ")}) — SAM, the in-app SEO agent, is disabled.`,
         },
   );
 }

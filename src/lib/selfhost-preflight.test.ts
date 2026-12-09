@@ -85,6 +85,26 @@ describe("runSelfhostPreflight", () => {
     expect(item?.message).not.toContain("BETTER_AUTH_SECRET,");
   });
 
+  it("enables AI features when any provider key is set, not only OpenRouter", () => {
+    const result = runSelfhostPreflight({
+      AUTH_MODE: "local_noauth",
+      ANTHROPIC_API_KEY: "test-anthropic",
+      GEMINI_API_KEY: "test-gemini",
+    });
+
+    expect(itemFor(result, "AI features")?.level).toBe("ok");
+    expect(itemFor(result, "AI features")?.message).toBe(
+      "ANTHROPIC_API_KEY, GEMINI_API_KEY set",
+    );
+  });
+
+  it("reports SAM disabled when no AI provider key is set", () => {
+    const result = runSelfhostPreflight({ AUTH_MODE: "local_noauth" });
+
+    expect(itemFor(result, "AI features")?.level).toBe("info");
+    expect(itemFor(result, "AI features")?.message).toContain("SAM");
+  });
+
   it("mentions ALLOWED_HOST when unset", () => {
     const result = runSelfhostPreflight({ AUTH_MODE: "local_noauth" });
 
