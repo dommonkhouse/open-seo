@@ -5,6 +5,7 @@ import { projects } from "@/db/schema";
 import { getAuthMode } from "@/lib/auth-mode";
 import { runSelfhostChecks } from "@/lib/selfhost-preflight";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import { AI_PROVIDER_KEY_ENV_VARS } from "@/shared/ai-provider-keys";
 
 // "error" blocks core functionality; "warn" degrades a feature.
 type SetupCheck = {
@@ -28,7 +29,7 @@ const CHECK_ENV_VARS = [
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "BETTER_AUTH_SECRET",
-  "OPENROUTER_API_KEY",
+  ...AI_PROVIDER_KEY_ENV_VARS,
 ] as const;
 
 const LEVEL_TO_STATUS = {

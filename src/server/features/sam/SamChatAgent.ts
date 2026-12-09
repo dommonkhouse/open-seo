@@ -22,7 +22,11 @@ import { SamProjectMemoryRepository } from "@/server/features/sam/SamProjectMemo
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { buildSamMcpTools } from "@/server/features/sam/samChatTools";
 import { buildSamSystemPrompt } from "@/server/features/sam/samSystemPrompt";
-import { buildChatAgentModel } from "@/server/lib/openrouter";
+import {
+  buildChatAgentModel,
+  buildSelfHostChatAgentModel,
+} from "@/server/lib/openrouter";
+import { isHostedAuthMode } from "@/lib/auth-mode";
 import {
   getEnvValueSync,
   isHostedServerAuthMode,
@@ -122,6 +126,13 @@ export class SamChatAgent extends Think {
   }
 
   getModel() {
+    // Self-hosted: ordered failover across whichever provider keys are set.
+    // Hosted keeps the single metered OpenRouter model below, unchanged.
+    if (!isHostedAuthMode(getEnvValueSync(this.env, "AUTH_MODE"))) {
+      return buildSelfHostChatAgentModel((name) =>
+        getEnvValueSync(this.env, name),
+      );
+    }
     const apiKey = getEnvValueSync(this.env, "OPENROUTER_API_KEY");
     if (!apiKey) {
       throw new Error("OPENROUTER_API_KEY is required for the SAM agent");

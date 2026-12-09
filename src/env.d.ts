@@ -50,6 +50,18 @@ declare namespace Cloudflare {
     OPENROUTER_API_KEY?: string;
     // Optional OpenRouter model slug override (defaults in openrouter.ts).
     OPENROUTER_MODEL?: string;
+
+    // Self-hosted only: provider keys for the chat agents' ordered failover
+    // chain (Anthropic → OpenAI → OpenAI fallback → Gemini → OpenRouter).
+    // Any one is enough; unset keys drop out of the chain. Model overrides
+    // default in openrouter.ts.
+    ANTHROPIC_API_KEY?: string;
+    ANTHROPIC_MODEL?: string;
+    OPENAI_API_KEY?: string;
+    OPENAI_FALLBACK_API_KEY?: string;
+    OPENAI_MODEL?: string;
+    GEMINI_API_KEY?: string;
+    GEMINI_MODEL?: string;
   }
 }
 
