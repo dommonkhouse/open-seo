@@ -161,6 +161,8 @@ export class OnboardingChatAgent extends AIChatAgent {
       monthlyCreditsRemaining = monthlyRemaining;
     }
 
+    // Hosted: the metered OpenRouter model. Self-hosted: ordered failover
+    // across whichever provider keys are configured (see openrouter.ts).
     const model = await getChatAgentModel();
 
     const result = streamText({
