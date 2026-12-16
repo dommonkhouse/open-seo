@@ -68,6 +68,7 @@ function formatDataforseoRequestPath(url: RequestInfo): string {
 function createAuthenticatedFetch(
   classify?: DataforseoErrorClassifier,
   maxServerErrorRetries = DATAFORSEO_MAX_RETRIES,
+  timeoutMs = DATAFORSEO_REQUEST_TIMEOUT_MS,
 ) {
   return async (url: RequestInfo, init?: RequestInit): Promise<Response> => {
     const apiKey = await getRequiredEnvValue("DATAFORSEO_API_KEY");
@@ -75,8 +76,7 @@ function createAuthenticatedFetch(
     headers.set("Authorization", `Basic ${apiKey}`);
     // Resolve the signal once so retries share the overall request timeout
     // rather than restarting a fresh 60s budget on each attempt.
-    const signal =
-      init?.signal ?? AbortSignal.timeout(DATAFORSEO_REQUEST_TIMEOUT_MS);
+    const signal = init?.signal ?? AbortSignal.timeout(timeoutMs);
 
     for (let attempt = 0; ; attempt++) {
       const response = await fetch(url, { ...init, headers, signal });
@@ -131,6 +131,12 @@ function http(
 export const labsApi = () => new DataforseoLabsApi(API_BASE, http());
 export const keywordsDataApi = () => new KeywordsDataApi(API_BASE, http());
 export const serpApi = () => new SerpApi(API_BASE, http());
+// DataForSEO documents up to 260s for live Google SERPs with URL resolution.
+// A billed POST must not be replayed on a 5xx response.
+export const liveRankSerpApi = () =>
+  new SerpApi(API_BASE, {
+    fetch: createAuthenticatedFetch(undefined, 0, 275_000),
+  });
 export const businessDataApi = () => new BusinessDataApi(API_BASE, http());
 // Lighthouse live is a billed, non-idempotent POST. A 5xx does not prove the
 // provider skipped the charge, so this client must not replay it.

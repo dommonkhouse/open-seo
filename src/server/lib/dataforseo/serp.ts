@@ -1,12 +1,11 @@
 import { z } from "zod";
 import {
-  SerpApiStopCrawlOnMatchInfo,
   SerpGoogleLocalFinderLiveAdvancedRequestInfo,
   SerpGoogleMapsLiveAdvancedRequestInfo,
   SerpGoogleOrganicLiveAdvancedRequestInfo,
-  SerpGoogleOrganicTaskPostRequestInfo,
 } from "dataforseo-client";
-import { serpApi } from "@/server/lib/dataforseo/core";
+import { liveRankSerpApi, serpApi } from "@/server/lib/dataforseo/core";
+import { isGoogleRedirect } from "@/shared/google-serp-url";
 import { MAX_TASKS_PER_POST } from "@/server/lib/dataforseo/shared";
 import {
   assertOk,
@@ -20,26 +19,6 @@ import { AppError } from "@/server/lib/errors";
 /** DataForSEO bills SERPs in pages of 10; depth outside 10-100 is rejected. */
 function clampSerpDepth(depth: number): number {
   return Math.min(100, Math.max(10, depth));
-}
-
-/**
- * Stop crawling SERP pages once the target domain is found — DataForSEO only
- * bills the pages crawled, so a page-1 ranking at depth 20 costs one page
- * instead of two. Matching is restricted to organic results and uses
- * with_subdomains, mirroring buildRankCheckResult exactly: without
- * find_targets_in, a sitelink or PAA mention could stop the crawl before the
- * domain's organic listing and record a false "not ranking".
- */
-function stopCrawlOnTarget(targetDomain: string) {
-  return {
-    stop_crawl_on_match: [
-      new SerpApiStopCrawlOnMatchInfo({
-        match_value: targetDomain,
-        match_type: "with_subdomains",
-      }),
-    ],
-    find_targets_in: ["organic"],
-  };
 }
 
 // Kept as a hand-written schema: the SDK's BaseSerpApiElementItem type omits
@@ -77,7 +56,32 @@ const serpSnapshotItemSchema = z
       .nullable()
       .optional(),
   })
-  .passthrough();
+  .passthrough()
+  .transform(unwrapGoogleRedirect);
+
+/**
+ * Google wraps many organic results in a google.com/goto redirect, and
+ * DataForSEO reports them with domain "google.com" and an encoded URL. The
+ * real site is only in the breadcrumb ("https://www.runnersworld.com › gear").
+ * When the breadcrumb isn't a URL (Reddit's "230+ comments") the domain is
+ * unknown, which beats crediting google.com with the result.
+ */
+function unwrapGoogleRedirect<
+  T extends { url?: string | null; breadcrumb?: string | null },
+>(item: T): T & { domain?: string | null } {
+  if (!item.url || !isGoogleRedirect(item.url)) return item;
+  return { ...item, domain: breadcrumbHost(item.breadcrumb) };
+}
+
+function breadcrumbHost(breadcrumb: string | null | undefined): string | null {
+  const first = breadcrumb?.split("›")[0]?.trim();
+  if (!first || !/^https?:\/\//i.test(first)) return null;
+  try {
+    return new URL(first).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return null;
+  }
+}
 
 export type SerpLiveItem = z.infer<typeof serpSnapshotItemSchema>;
 
@@ -140,6 +144,22 @@ function buildRankCheckResult(
   };
 }
 
+// The generated SDK models emit the retired stop field even when unset and
+// drop resolve_goto_urls. Keep the SDK transport but serialise these fields as-is.
+function googleRankRequest(fields: {
+  keyword: string;
+  location_code?: number;
+  location_name?: string;
+  language_code: string;
+  device: "desktop" | "mobile";
+  os: "windows" | "android";
+  depth: number;
+  tag?: string;
+}) {
+  const body = { ...fields, resolve_goto_urls: true };
+  return { ...body, init() {}, toJSON: () => body };
+}
+
 export async function fetchRankCheckSerp(input: {
   keyword: string;
   keywordId: string;
@@ -154,15 +174,14 @@ export async function fetchRankCheckSerp(input: {
   const locationParams = input.locationName
     ? { location_name: input.locationName }
     : { location_code: input.locationCode };
-  const response = await serpApi().googleOrganicLiveAdvanced([
-    new SerpGoogleOrganicLiveAdvancedRequestInfo({
+  const response = await liveRankSerpApi().googleOrganicLiveAdvanced([
+    googleRankRequest({
       keyword: input.keyword,
       ...locationParams,
       language_code: input.languageCode,
       device: input.device,
       os: input.device === "desktop" ? "windows" : "android",
       depth,
-      ...stopCrawlOnTarget(input.targetDomain),
     }),
   ]);
 
@@ -204,7 +223,6 @@ export async function postRankCheckTasks(input: {
   languageCode: string;
   locationName?: string;
   depth: number;
-  targetDomain: string;
 }): Promise<DataforseoApiResponse<PostedRankCheckTask[]>> {
   if (input.tasks.length === 0 || input.tasks.length > MAX_TASKS_PER_POST) {
     throw new AppError(
@@ -217,24 +235,18 @@ export async function postRankCheckTasks(input: {
     ? { location_name: input.locationName }
     : { location_code: input.locationCode };
   const response = await serpApi().googleOrganicTaskPost(
-    input.tasks.map(
-      (task) =>
-        new SerpGoogleOrganicTaskPostRequestInfo({
-          keyword: task.keyword,
-          ...locationParams,
-          language_code: input.languageCode,
-          device: task.device,
-          os: task.device === "desktop" ? "windows" : "android",
-          depth,
-          // Queued tasks are billed provisionally at full depth at post time;
-          // task_get later reports the reduced actual cost when the crawl
-          // stopped early. We meter customers on the post-time amount —
-          // collection-time metering is a possible future optimization.
-          ...stopCrawlOnTarget(input.targetDomain),
-          // Echoed back on the response entry and task_get; used to map a
-          // DataForSEO task id back to our keyword without relying on order.
-          tag: `${task.keywordId}:${task.device}`,
-        }),
+    input.tasks.map((task) =>
+      googleRankRequest({
+        keyword: task.keyword,
+        ...locationParams,
+        language_code: input.languageCode,
+        device: task.device,
+        os: task.device === "desktop" ? "windows" : "android",
+        depth,
+        // Echoed back on the response entry and task_get; used to map a
+        // DataForSEO task id back to our keyword without relying on order.
+        tag: `${task.keywordId}:${task.device}`,
+      }),
     ),
   );
 
@@ -289,9 +301,8 @@ const TASK_IN_PROGRESS_STATUS_CODES = new Set([20100, 40601, 40602]);
 /**
  * Collect one queued task's result. Deliberately not metered and not wrapped
  * in the billing envelope: collection is free (the task was charged at
- * task_post), and the task_get response carries the task's settled cost
- * (reduced when stop_crawl_on_match ended the crawl early) — running it
- * through the metering seam would charge the customer twice.
+ * task_post), so metering the cost reported by task_get would charge the
+ * customer twice.
  */
 export async function fetchRankCheckTaskResult(input: {
   taskId: string;
