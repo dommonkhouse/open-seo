@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 vi.mock("@/server/lib/runtime-env", () => ({
   // AUTH_MODE unset: the deployment holds the DataForSEO key.
@@ -8,8 +8,6 @@ vi.mock("@/server/lib/runtime-env", () => ({
 
 import { resolveGotoUrls } from "@/server/lib/dataforseo/appendix";
 import { getRequiredEnvValue } from "@/server/lib/runtime-env";
-
-beforeEach(() => vi.clearAllMocks());
 
 it("preserves a provider error when a failed task omits its result", async () => {
   vi.stubGlobal(
